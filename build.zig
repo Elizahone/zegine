@@ -1,14 +1,29 @@
 const std = @import("std");
+const Scanner = @import("wayland").Scanner;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const scanner = Scanner.create(b, .{});
+
+    const wayland = b.createModule(.{
+        .root_source_file = scanner.result,
+    });
+    scanner.addSystemProtocol("stable/xdg-shell/xdg-shell.xml");
 
     const zegine = b.createModule(.{
         .root_source_file = b.path("zegine/lib.zig"),
         .target = target,
         .optimize = optimize,
+        .link_libc = true,
     });
+    zegine.addImport("wayland", wayland);
+    zegine.linkSystemLibrary("wayland-client", .{});
+
+    scanner.generate("wl_compositor", 5);
+    scanner.generate("wl_shm", 1);
+    scanner.generate("wl_seat", 4);
+    scanner.generate("xdg_wm_base", 1);
 
 
     const sandbox = b.addExecutable(.{
