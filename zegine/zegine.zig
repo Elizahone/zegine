@@ -4,8 +4,8 @@ pub fn print_hello() void {
     std.debug.print("Hello Zig\n", .{});
 }
 
-pub const Window = @import("window.zig").Window;
-pub const Application = @import("application.zig").Application;
+pub const Window = @import("core/window.zig").Window;
+pub const Application = @import("core/application.zig");
 
 test {
     _ = Window;

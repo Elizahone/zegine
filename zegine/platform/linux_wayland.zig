@@ -87,13 +87,13 @@ pub const Window = struct {
         return self;
     }
 
-    pub fn run(self: *Window) !void {
-        const display = self.display orelse return error.NotInitialized;
-        while (!self.closed) {
-            if (display.dispatch() != .SUCCESS) return error.WaylandDispatchFailed;
+
+    pub fn update(self: *Window, delta_time: f32) void {
+        _ = delta_time;
+        if ( self.display.?.dispatch() != .SUCCESS ) {
+            self.closed = true;
         }
     }
-
     pub fn deinit(self: *Window) void {
         self.destroyResources();
         std.heap.c_allocator.destroy(self);

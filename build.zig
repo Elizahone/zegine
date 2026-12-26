@@ -12,7 +12,7 @@ pub fn build(b: *std.Build) void {
     scanner.addSystemProtocol("stable/xdg-shell/xdg-shell.xml");
 
     const zegine = b.createModule(.{
-        .root_source_file = b.path("zegine/lib.zig"),
+        .root_source_file = b.path("zegine/zegine.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
