@@ -8,23 +8,27 @@ const Application = @This();
 window: *Window,
 is_running: bool,
 is_suspended: bool,
+allocator: std.mem.Allocator,
 
-pub fn init() !Application {
+pub fn init(allocator: std.mem.Allocator) !Application {
+    try Window.init();
     return .{
-        .window = try Window.init(.{}),
+        .allocator = allocator,
+        .window = try Window.create(allocator, .{}),
         .is_running = true,
         .is_suspended = false,
     };
 }
 
 pub fn deinit(self: *Application) void {
-    self.window.deinit();
+    self.window.destroy();
+    Window.deinit();
 }
 
 pub fn run(self: *Application) !void {
     while ( self.is_running ) {
         if ( self.is_suspended ) continue;
-        if (self.window.closed) break;
+        if (self.window.shouldClose()) break;
 
         self.window.update(0);
         // do rendering thing.

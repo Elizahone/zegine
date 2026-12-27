@@ -4,16 +4,20 @@ const wl = wayland.client.wl;
 const xdg = wayland.client.xdg;
 const log = std.log.scoped(.window);
 
-
-pub const Window = struct {
-    width: i32 = 0,
-    height: i32 = 0,
-
+const Globals = struct {
     display: ?*wl.Display = null,
     registry: ?*wl.Registry = null,
     compositor: ?*wl.Compositor = null,
     shm: ?*wl.Shm = null,
     wm_base: ?*xdg.WmBase = null,
+};
+
+var globals = Globals{};
+
+pub const Window = struct {
+    width: i32 = 0,
+    height: i32 = 0,
+
     surface: ?*wl.Surface = null,
     xdg_surface: ?*xdg.Surface = null,
     toplevel: ?*xdg.Toplevel = null,
@@ -28,35 +32,58 @@ pub const Window = struct {
         title: ?[]const u8 = null,
     };
 
-    pub fn init(options: Options) !*Window {
-        const self = try std.heap.c_allocator.create(Window);
+    // can't init twice
+    pub fn init() !void {
+        globals.display = try wl.Display.connect(null);
+        errdefer {
+            globals.display.?.disconnect();
+            globals.display = null;
+        }
+        globals.registry = try globals.display.?.getRegistry();
+        globals.registry.?.setListener(*Globals, registryListener, &globals);
+        errdefer {
+            globals.registry.?.destroy();
+            globals.registry = null;
+        }
+        if ( globals.display.?.roundtrip() != .SUCCESS ) {
+            log.err("roundtrip failed", .{});
+            return error.WlError;
+        }
+
+        if (globals.compositor == null) { return error.NoWlCompositor; }
+        if (globals.shm == null) { return error.NoWlShm; }
+        const wm_base = globals.wm_base orelse return error.NoXdgWmBase;
+
+        wm_base.setListener(*Globals, wmBaseListener, &globals);
+    }
+
+    pub fn deinit() void {
+        // Destroy proxies first (they still need the live connection), then
+        // disconnect the display last.
+        if (globals.registry) |v| v.destroy();
+        if (globals.compositor) |v| v.destroy();
+        if (globals.wm_base) |v| v.destroy();
+        if (globals.shm) |v| v.destroy();
+        if (globals.display) |v| v.disconnect();
+        inline for ( @typeInfo(Globals).@"struct".field_names ) |field_name| {
+            @field(globals, field_name) = null;
+        }
+    }
+
+    pub fn create(allocator: std.mem.Allocator, options: Options) !*Window {
+        const self = try allocator.create(Window);
         self.* = .{
             .width = options.width,
             .height = options.height,
         };
-        errdefer std.heap.c_allocator.destroy(self);
-        errdefer self.destroyResources();
+        errdefer allocator.destroy(self);
+        errdefer self.destroy();
 
-        const display = try wl.Display.connect(null);
-        self.display = display;
-        log.info("created wayland connection successfully", .{});
 
-        const registry = try display.getRegistry();
-        self.registry = registry;
-        registry.setListener(*Window, registryListener, self);
-
-        if (display.roundtrip() != .SUCCESS) return error.WaylandRoundtripFailed;
-
-        const compositor = self.compositor orelse return error.NoWlCompositor;
-        const shm = self.shm orelse return error.NoWlShm;
-        const wm_base = self.wm_base orelse return error.NoXdgWmBase;
-
-        wm_base.setListener(*Window, wmBaseListener, self);
-
-        const surface = try compositor.createSurface();
+        const surface = try globals.compositor.?.createSurface();
         self.surface = surface;
 
-        const xdg_surface = try wm_base.getXdgSurface(surface);
+        const xdg_surface = try globals.wm_base.?.getXdgSurface(surface);
         self.xdg_surface = xdg_surface;
         xdg_surface.setListener(*Window, xdgSurfaceListener, self);
 
@@ -72,16 +99,16 @@ pub const Window = struct {
         var attempts: usize = 0;
         while (!self.configured) : (attempts += 1) {
             if (attempts >= 10) return error.WindowNotConfigured;
-            if (display.roundtrip() != .SUCCESS) return error.WaylandRoundtripFailed;
+            if (globals.display.?.roundtrip() != .SUCCESS) return error.WaylandRoundtripFailed;
         }
 
-        try createShmBuffer(self, shm);
+        try createShmBuffer(self, globals.shm.?);
 
         surface.attach(self.buffer, 0, 0);
         surface.damage(0, 0, options.width, options.height);
         surface.commit();
 
-        if (display.flush() != .SUCCESS) return error.WaylandFlushFailed;
+        if (globals.display.?.flush() != .SUCCESS) return error.WaylandFlushFailed;
         log.info("created window successfully", .{});
 
         return self;
@@ -90,27 +117,25 @@ pub const Window = struct {
 
     pub fn update(self: *Window, delta_time: f32) void {
         _ = delta_time;
-        if ( self.display.?.dispatch() != .SUCCESS ) {
+        if ( globals.display.?.dispatch() != .SUCCESS ) {
             self.closed = true;
         }
     }
-    pub fn deinit(self: *Window) void {
-        self.destroyResources();
-        std.heap.c_allocator.destroy(self);
-    }
 
-    fn destroyResources(self: *Window) void {
+    pub fn destroy(self: *Window) void {
         if (self.buffer) |buffer| buffer.destroy();
         if (self.toplevel) |toplevel| toplevel.destroy();
         if (self.xdg_surface) |xdg_surface| xdg_surface.destroy();
         if (self.surface) |surface| surface.destroy();
         if (self.shm_data) |data| std.posix.munmap(data);
-        if (self.wm_base) |wm_base| wm_base.destroy();
-        if (self.shm) |shm| shm.destroy();
-        if (self.compositor) |compositor| compositor.destroy();
-        if (self.registry) |registry| registry.destroy();
-        if (self.display) |display| display.disconnect();
         self.* = .{};
+    }
+    pub fn getSize(self: Window) struct { i32, i32 } {
+        return .{ self.width, self.height };
+    }
+
+    pub fn shouldClose(self: Window) bool {
+        return self.closed;
     }
 };
 
@@ -140,23 +165,22 @@ fn createShmBuffer(self: *Window, shm: *wl.Shm) !void {
     self.shm_data = data;
 }
 
-fn registryListener(registry: *wl.Registry, event: wl.Registry.Event, window: *Window) void {
+fn registryListener(registry: *wl.Registry, event: wl.Registry.Event, _globals: *Globals) void {
     switch (event) {
         .global => |global| {
             if (std.mem.orderZ(u8, global.interface, wl.Compositor.interface.name) == .eq) {
-                window.compositor = registry.bind(global.name, wl.Compositor, 1) catch return;
+                _globals.compositor = registry.bind(global.name, wl.Compositor, 1) catch return;
             } else if (std.mem.orderZ(u8, global.interface, wl.Shm.interface.name) == .eq) {
-                window.shm = registry.bind(global.name, wl.Shm, 1) catch return;
+                _globals.shm = registry.bind(global.name, wl.Shm, 1) catch return;
             } else if (std.mem.orderZ(u8, global.interface, xdg.WmBase.interface.name) == .eq) {
-                window.wm_base = registry.bind(global.name, xdg.WmBase, 1) catch return;
+                _globals.wm_base = registry.bind(global.name, xdg.WmBase, 1) catch return;
             }
         },
         .global_remove => {},
     }
 }
 
-fn wmBaseListener(wm_base: *xdg.WmBase, event: xdg.WmBase.Event, window: *Window) void {
-    _ = window;
+fn wmBaseListener(wm_base: *xdg.WmBase, event: xdg.WmBase.Event, _: *Globals) void {
     switch (event) {
         .ping => |ping| wm_base.pong(ping.serial),
     }

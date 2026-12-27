@@ -1,10 +1,17 @@
 const std = @import("std");
 const Scanner = @import("wayland").Scanner;
+const Translator = @import("translate_c").Translator;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const scanner = Scanner.create(b, .{});
+    const translate_c = b.dependency("translate_c", .{});
+    const t: Translator = .init(translate_c, .{
+        .c_source_file = b.path("zegine/c.h"),
+        .target = target,
+        .optimize = optimize,
+    });
 
     const wayland = b.createModule(.{
         .root_source_file = scanner.result,
@@ -18,7 +25,9 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
     });
     zegine.addImport("wayland", wayland);
+    zegine.addImport("c", t.mod);
     zegine.linkSystemLibrary("wayland-client", .{});
+    zegine.linkSystemLibrary("glfw", .{});
 
     scanner.generate("wl_compositor", 5);
     scanner.generate("wl_shm", 1);
