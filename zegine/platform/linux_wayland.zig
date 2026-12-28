@@ -58,13 +58,12 @@ pub const Window = struct {
     }
 
     pub fn deinit() void {
-        // Destroy proxies first (they still need the live connection), then
-        // disconnect the display last.
         if (globals.registry) |v| v.destroy();
         if (globals.compositor) |v| v.destroy();
         if (globals.wm_base) |v| v.destroy();
         if (globals.shm) |v| v.destroy();
         if (globals.display) |v| v.disconnect();
+
         inline for ( @typeInfo(Globals).@"struct".field_names ) |field_name| {
             @field(globals, field_name) = null;
         }
