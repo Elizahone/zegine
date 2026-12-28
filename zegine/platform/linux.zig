@@ -1,6 +1,7 @@
 //! linux platform implementation
 const std = @import("std");
 const c = @import("c");
+const EventSystem = @import("../core/event.zig");
 
 /// Linux window abstraction, it uses glfw as backend now.
 pub const Window = struct {
@@ -26,6 +27,8 @@ pub const Window = struct {
         self.inner_window = c.glfwCreateWindow(options.width, options.height, "Hello", null, null)
             orelse return error.WindowCreateFailed;
         c.glfwMakeContextCurrent(self.inner_window);
+        c.glfwSetWindowUserPointer(self.inner_window, self);
+        _ = c.glfwSetKeyCallback(self.inner_window, key_callback);
         return self;
     }
     pub fn destroy(self: Window) void {
@@ -41,3 +44,15 @@ pub const Window = struct {
         c.glfwSwapBuffers(self.inner_window);
     }
 };
+
+fn key_callback(window: ?*c.GLFWwindow, key: c_int, scancode: c_int, action: c_int, mods: c_int) callconv(.c) void {
+    _ = window;
+    _ = scancode;
+    _ = action;
+    _ = mods;
+    if (key == c.GLFW_KEY_ESCAPE) {
+        std.debug.print("ESC pressed\n", .{});
+        const event = EventSystem.Event{ .app_quit = {} };
+        EventSystem.EventBus.getInstance().publishEvent(event);
+    }
+}

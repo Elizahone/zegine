@@ -46,20 +46,30 @@ pub const Listener = struct {
     onEvent: *const fn(event: Event, ctx: ?*anyopaque) bool,
 };
 
+var instance: ?EventBus = null;
 // TODO: now it is a immediate mode, make it a queued mode in the future.
 pub const EventBus = struct {
     listeners: std.ArrayList(Listener),
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator) EventBus {
-        return .{
+    pub fn tick(self: EventBus, delta_time: f32) void {
+        _ = self;
+        _ = delta_time;
+        process();
+    }
+
+    pub fn init(allocator: std.mem.Allocator) void {
+        instance = .{
             .listeners = .empty,
             .allocator = allocator,
         };
     }
 
-    pub fn deinit(self: *EventBus) void {
-        self.listeners.deinit(self.allocator);
+    pub fn deinit() void {
+        instance.?.listeners.deinit(instance.?.allocator);
+    }
+    pub inline fn getInstance() *EventBus {
+        return &(instance.?);
     }
 
 
@@ -74,6 +84,7 @@ pub const EventBus = struct {
             _ = listener.onEvent(event, listener.context);
         }
     }
+    fn process() void {}
 };
 
 test "event handle without context"{
