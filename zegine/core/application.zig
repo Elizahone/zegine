@@ -25,7 +25,8 @@ pub fn init(allocator: std.mem.Allocator) !Application {
 }
 
 pub fn deinit(self: *Application) void {
-    self.window.destroy();
+    self.window.destroy(self.allocator);
+    // self.allocator.destroy(self.window);
     Window.deinit();
     EventSystem.EventBus.deinit();
 }
@@ -39,6 +40,7 @@ pub fn run(self: *Application) !void {
     try self.event_bus.addListener(app_listener);
 
     while ( self.is_running ) {
+        @branchHint(.likely);
         if ( self.is_suspended ) continue;
         self.event_bus.tick(0);
         if (self.window.shouldClose()) break;

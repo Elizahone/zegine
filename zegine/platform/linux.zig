@@ -5,9 +5,9 @@ const EventSystem = @import("../core/event.zig");
 
 /// Linux window abstraction, it uses glfw as backend now.
 pub const Window = struct {
-    width: i32,
-    height: i32,
-    inner_window: ?*c.GLFWwindow,
+    width: i32 = 0,
+    height: i32 = 0,
+    inner_window: ?*c.GLFWwindow = null,
 
     pub const Options = struct {
         width: i32 = 800,
@@ -15,6 +15,7 @@ pub const Window = struct {
     };
     pub fn init() !void {
         if ( c.glfwInit() != c.GLFW_TRUE) {
+            @branchHint(.unlikely);
             return error.WindowInitFailed;
         }
     }
@@ -22,6 +23,7 @@ pub const Window = struct {
         c.glfwTerminate();
     }
 
+    /// the caller own the window
     pub fn create(allocator: std.mem.Allocator, options: Options) !*Window {
         var self = try allocator.create(Window);
         self.inner_window = c.glfwCreateWindow(options.width, options.height, "Hello", null, null)
@@ -31,8 +33,9 @@ pub const Window = struct {
         _ = c.glfwSetKeyCallback(self.inner_window, key_callback);
         return self;
     }
-    pub fn destroy(self: Window) void {
+    pub fn destroy(self: *Window, allocator: std.mem.Allocator) void {
         c.glfwDestroyWindow(self.inner_window);
+        allocator.destroy(self);
     }
 
     pub fn shouldClose(self: Window) bool {
