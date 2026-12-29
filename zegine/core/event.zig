@@ -13,6 +13,8 @@ pub const Type = enum(u8) {
 
     window_close,
     window_resize,
+    window_focused,
+    window_lostfocus,
 
     app_quit,
 
@@ -33,6 +35,8 @@ pub const Event = struct {
         none:                   void,
         window_close:           void,
         window_resize:          struct { width: u32, height: u32 },
+        window_focused:         void,
+        window_lostfocus:       void,
 
         app_quit:               void,
 
@@ -60,6 +64,14 @@ pub const Event = struct {
 
     pub fn window_resize(width: u32, height: u32) Event {
         return .init(.{ .window_resize = .{ .width = width, .height = height } } );
+    }
+
+    pub fn window_focused() Event {
+        return .init(.{ .window_focused = {} } );
+    }
+
+    pub fn window_lostfocus() Event {
+        return .init(.{ .window_lostfocus = {} } );
     }
 
     pub fn app_quit() Event {

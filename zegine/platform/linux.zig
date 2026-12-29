@@ -4,6 +4,7 @@ const c = @import("c");
 const EventSystem = @import("../core/event.zig");
 const WindowError = @import("../core/window.zig").Error;
 const Keycode = @import("../core/input.zig").Keycode;
+const MouseButton = @import("../core/input.zig").MouseButton;
 const log = std.log.scoped(.window);
 
 /// Linux window abstraction, it uses glfw as backend now.
@@ -35,7 +36,15 @@ pub const Window = struct {
         const self: *Window = allocator.create(Window) catch return WindowError.WindowCreateFailed;
         self.options = options;
         self.inner_window = glfw_window;
+
         _ = c.glfwSetKeyCallback(glfw_window, keyCallback);
+        _ = c.glfwSetWindowSizeCallback(glfw_window, windowSizeCallback);
+        _ = c.glfwSetWindowCloseCallback(glfw_window, windowCloseCallback);
+        _ = c.glfwSetWindowFocusCallback(glfw_window, windowFocusCallback);
+        _ = c.glfwSetMouseButtonCallback(glfw_window, mousebuttonCallback);
+        _ = c.glfwSetCursorPosCallback(glfw_window, cursorposCallback);
+        _ = c.glfwSetScrollCallback(glfw_window, scrollCallback);
+
         return self;
     }
     pub fn destroy(self: *Window, allocator: std.mem.Allocator) void {
@@ -67,4 +76,45 @@ fn keyCallback(window: ?*c.GLFWwindow, key: c_int, scancode: c_int, action: c_in
         const event: EventSystem.Event = .key_released(_key);
         EventSystem.EventBus.publishEvent(event);
     }
+}
+
+fn windowSizeCallback(window: ?*c.GLFWwindow, width: c_int, height: c_int) callconv(.c) void {
+    _ = window;
+    EventSystem.EventBus.publishEvent(.window_resize(@intCast(width), @intCast(height)));
+}
+
+fn windowCloseCallback(window: ?*c.GLFWwindow) callconv(.c) void {
+    _ = window;
+    EventSystem.EventBus.publishEvent(.window_close());
+}
+
+fn windowFocusCallback(window: ?*c.GLFWwindow, focused: c_int) callconv(.c) void {
+    _ = window;
+    // TODO: add a `windowID` to deal with the case with more than one window.
+    if (focused == c.GLFW_TRUE) {
+        EventSystem.EventBus.publishEvent(.window_focused());
+    } else {
+        EventSystem.EventBus.publishEvent(.window_lostfocus());
+    }
+}
+
+fn mousebuttonCallback(window: ?*c.GLFWwindow, button: c_int, action: c_int, mods: c_int) callconv(.c) void {
+    _ = window;
+    _ = mods;
+    const _button: MouseButton = @enumFromInt(button);
+    if (action == c.GLFW_PRESS) {
+        EventSystem.EventBus.publishEvent(.mousebutton_pressed(_button));
+    } else {
+        EventSystem.EventBus.publishEvent(.mousebutton_released(_button));
+    }
+}
+
+fn cursorposCallback(window: ?*c.GLFWwindow, xpos: f64, ypos: f64) callconv(.c) void {
+    _ = window;
+    EventSystem.EventBus.publishEvent(.mouse_moved(@floatCast(xpos), @floatCast(ypos)));
+}
+
+fn scrollCallback(window: ?*c.GLFWwindow, xoffset: f64, yoffset: f64) callconv(.c) void {
+    _ = window;
+    EventSystem.EventBus.publishEvent(.mouse_scrolled(@floatCast(xoffset), @floatCast(yoffset)));
 }

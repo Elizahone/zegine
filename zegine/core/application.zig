@@ -63,7 +63,9 @@ fn onEvent(event: EventSystem.Event, ctx: ?*anyopaque) bool {
         .key_released => |key| {
             log.info("key {t} is released", .{key.keycode});
         },
-        else => return true,
+        else => {
+            std.debug.print("{any}: \n", .{ event.payload });
+        },
     }
     return true;
 }
