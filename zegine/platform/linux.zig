@@ -59,19 +59,12 @@ fn keyCallback(window: ?*c.GLFWwindow, key: c_int, scancode: c_int, action: c_in
     _ = scancode;
     _ = mods;
     const _key: Keycode = @enumFromInt(key);
-    switch (_key) {
-        .escape => {
-            const event: EventSystem.Event = .app_quit();
-            EventSystem.EventBus.publishEvent(event);
-        },
-        else => {
-            if (action == c.GLFW_PRESS) {
-                const event: EventSystem.Event = .key_pressed(_key, false);
-                EventSystem.EventBus.publishEvent(event);
-            } else {
-                const event: EventSystem.Event = .key_released(_key);
-                EventSystem.EventBus.publishEvent(event);
-            }
-        },
+
+    if (action == c.GLFW_PRESS) {
+        const event: EventSystem.Event = .key_pressed(_key, false);
+        EventSystem.EventBus.publishEvent(event);
+    } else {
+        const event: EventSystem.Event = .key_released(_key);
+        EventSystem.EventBus.publishEvent(event);
     }
 }
