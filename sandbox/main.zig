@@ -6,7 +6,7 @@ pub fn main(init: std.process.Init) !void {
     var safe = std.heap.SafeAllocator.init(init.gpa, .{});
     defer {
         const leak_count: usize = safe.deinit();
-        std.debug.print("Ops, {d} bytes memeory are leaded in total\n", .{ leak_count });
+        std.debug.print("Ops, {d} bytes memeory are leaked in total\n", .{ leak_count });
     }
     var app = try zg.Application.init(safe.allocator());
     defer app.deinit();
