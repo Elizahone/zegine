@@ -14,7 +14,9 @@ allocator: std.mem.Allocator,
 
 pub fn init(allocator: std.mem.Allocator) !Application {
     EventSystem.EventBus.init(allocator);
+    errdefer EventSystem.EventBus.deinit();
     try Window.init();
+    errdefer Window.deinit();
     return .{
         .allocator = allocator,
         .window = try Window.create(allocator, .{}),
@@ -26,7 +28,6 @@ pub fn init(allocator: std.mem.Allocator) !Application {
 
 pub fn deinit(self: *Application) void {
     self.window.destroy(self.allocator);
-    // self.allocator.destroy(self.window);
     Window.deinit();
     EventSystem.EventBus.deinit();
 }

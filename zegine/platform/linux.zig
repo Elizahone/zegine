@@ -26,6 +26,9 @@ pub const Window = struct {
     /// the caller own the window
     pub fn create(allocator: std.mem.Allocator, options: Options) !*Window {
         var self = try allocator.create(Window);
+        errdefer allocator.destroy(self);
+        self.width = options.width;
+        self.height = options.height;
         self.inner_window = c.glfwCreateWindow(options.width, options.height, "Hello", null, null)
             orelse return error.WindowCreateFailed;
         c.glfwMakeContextCurrent(self.inner_window);

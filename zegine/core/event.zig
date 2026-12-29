@@ -136,7 +136,7 @@ test "event handle with context" {
             if (event == .none) {
                 std.debug.print("none\n", .{});
             }
-            var c:*Self = @alignCast( @ptrCast(ctx) );
+            const c:*Self = @alignCast( @ptrCast(ctx) );
             c.counter += 1;
             return true;
         }

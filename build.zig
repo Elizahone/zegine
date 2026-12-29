@@ -34,7 +34,6 @@ pub fn build(b: *std.Build) void {
     scanner.generate("wl_seat", 4);
     scanner.generate("xdg_wm_base", 1);
 
-
     const sandbox = b.addExecutable(.{
         .name = "sandbox",
         .root_module = b.createModule(.{
