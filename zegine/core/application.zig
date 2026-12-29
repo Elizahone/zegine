@@ -1,13 +1,13 @@
 const std = @import("std");
 const Window = @import("window.zig").Window;
 const EventSystem = @import("event.zig");
+const log = std.log.scoped(.app);
 
 /// Application owns the platform-independent window.
 const Application = @This();
 
 
 window: *Window,
-event_bus: *EventSystem.EventBus,
 is_running: bool,
 is_suspended: bool,
 allocator: std.mem.Allocator,
@@ -19,8 +19,7 @@ pub fn init(allocator: std.mem.Allocator) !Application {
     errdefer Window.deinit();
     return .{
         .allocator = allocator,
-        .window = try Window.create(allocator, .{}),
-        .event_bus = EventSystem.EventBus.getInstance(),
+        .window = try Window.create(allocator, .default),
         .is_running = true,
         .is_suspended = false,
     };
@@ -38,12 +37,12 @@ pub fn run(self: *Application) !void {
         .context = self,
         .onEvent = Application.onEvent,
     };
-    try self.event_bus.addListener(app_listener);
+    try EventSystem.EventBus.addListener(app_listener);
 
     while ( self.is_running ) {
         @branchHint(.likely);
         if ( self.is_suspended ) continue;
-        self.event_bus.tick(0);
+        EventSystem.EventBus.tick(0);
         if (self.window.shouldClose()) break;
 
         self.window.update(0);
@@ -53,9 +52,18 @@ pub fn run(self: *Application) !void {
 
 fn onEvent(event: EventSystem.Event, ctx: ?*anyopaque) bool {
     var self: *Application = @alignCast(  @ptrCast(ctx) );
-    if (event == .app_quit) {
-        self.is_running = false;
-        std.debug.print("receive a app_quit event\n", .{});
+    switch (event.payload) {
+        .app_quit => {
+            self.is_running = false;
+            std.debug.print("receive a app_quit event\n", .{});
+        },
+        .key_pressed => |key|{
+            log.info("key {t} is pressed", .{key.keycode});
+        },
+        .key_released => |key| {
+            log.info("key {t} is released", .{key.keycode});
+        },
+        else => return true,
     }
     return true;
 }

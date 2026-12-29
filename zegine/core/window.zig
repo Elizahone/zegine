@@ -1,10 +1,15 @@
 //! Window implementation which is platform agnostic.
 //! A valid abstraction implementes these member method
-//!     - getSize: fn () struct {i32, i32}
+//!     - getSize: fn () struct {u32, u32}
 //!     - shouldClose() fn () bool
 
 const std = @import("std");
 const builtin = @import("builtin");
+
+pub const Error = error {
+    WindowInitFailed,
+    WindowCreateFailed,
+};
 
 /// you are not allowed to use any member variable inside the struct,
 /// because they are all about platform.
