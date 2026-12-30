@@ -2,32 +2,40 @@ const std = @import("std");
 const Window = @import("window.zig").Window;
 const EventSystem = @import("event.zig");
 const log = std.log.scoped(.app);
+const Clock = @import("clock.zig");
+const Renderer = @import("../renderer/renderer.zig");
 
 /// Application owns the platform-independent window.
 const Application = @This();
 
 
 window: *Window,
+clock: Clock,
 is_running: bool,
 is_suspended: bool,
 allocator: std.mem.Allocator,
+io: std.Io,
 
-pub fn init(allocator: std.mem.Allocator) !Application {
+pub fn init(allocator: std.mem.Allocator, io: std.Io) !Application {
     EventSystem.EventBus.init(allocator);
     errdefer EventSystem.EventBus.deinit();
     try Window.init();
     errdefer Window.deinit();
+    Renderer.render();
     return .{
         .allocator = allocator,
         .window = try Window.create(allocator, .default),
+        .clock = .init(io),
         .is_running = true,
         .is_suspended = false,
+        .io = io,
     };
 }
 
 pub fn deinit(self: *Application) void {
     self.window.destroy(self.allocator);
     Window.deinit();
+    self.clock.deinit(self.io);
     EventSystem.EventBus.deinit();
 }
 
@@ -38,15 +46,27 @@ pub fn run(self: *Application) !void {
         .onEvent = Application.onEvent,
     };
     try EventSystem.EventBus.addListener(app_listener);
+    var last_time: f32 = self.clock.toSecond();
 
     while ( self.is_running ) {
         @branchHint(.likely);
-        if ( self.is_suspended ) continue;
-        EventSystem.EventBus.tick(0);
-        if (self.window.shouldClose()) break;
+        if ( !self.is_suspended ) {
+            @branchHint(.likely);
 
-        self.window.update(0);
-        // do rendering thing.
+            const current_time: f32 = self.clock.toSecond();
+            const delta_time: f32 = (current_time - last_time);
+
+            // logical tick
+            if (self.window.shouldClose()) break;
+            self.clock.tick(self.io);
+            EventSystem.EventBus.tick(delta_time);
+
+
+            // render tick
+            self.window.update(delta_time);
+
+            last_time = current_time;
+        }
     }
 }
 
@@ -62,6 +82,9 @@ fn onEvent(event: EventSystem.Event, ctx: ?*anyopaque) bool {
         },
         .key_released => |key| {
             log.info("key {t} is released", .{key.keycode});
+        },
+        .key_hold => |key| {
+            log.info("key {t} is holding", .{key.keycode});
         },
         else => {
             std.debug.print("{any}: \n", .{ event.payload });

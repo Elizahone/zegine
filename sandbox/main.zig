@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
         const leak_count: usize = safe.deinit();
         std.debug.print("Ops, {d} bytes memeory are leaked in total\n", .{ leak_count });
     }
-    var app = try zg.Application.init(safe.allocator());
+    var app = try zg.Application.init(safe.allocator(), init.io);
     defer app.deinit();
     try app.run();
 }

@@ -20,6 +20,7 @@ pub const Type = enum(u8) {
 
     key_pressed,
     key_released,
+    key_hold,
 
     mouse_moved,
     mousebutton_pressed,
@@ -40,8 +41,9 @@ pub const Event = struct {
 
         app_quit:               void,
 
-        key_pressed:            struct { keycode: Keycode, repeat: bool },
+        key_pressed:            struct { keycode: Keycode },
         key_released:           struct { keycode: Keycode },
+        key_hold:               struct { keycode: Keycode },
 
         mouse_moved:            struct { x: f32, y: f32 },
         mousebutton_pressed:    struct { button: MouseButton },
@@ -78,12 +80,16 @@ pub const Event = struct {
         return .init(.{ .app_quit = {} } );
     }
 
-    pub fn key_pressed(keycode: Keycode, repeat: bool) Event {
-        return .init(.{ .key_pressed = .{ .keycode = keycode, .repeat = repeat } } );
+    pub fn key_pressed(keycode: Keycode) Event {
+        return .init(.{ .key_pressed = .{ .keycode = keycode } } );
     }
 
     pub fn key_released(keycode: Keycode) Event {
         return .init(.{ .key_released = .{ .keycode = keycode } } );
+    }
+
+    pub fn key_hold(keycode: Keycode) Event {
+        return .init(.{ .key_hold = .{ .keycode = keycode } } );
     }
 
     pub fn mouse_moved(x: f32, y: f32) Event {
@@ -150,6 +156,7 @@ pub const EventBus = struct {
     pub fn addListener(listener: Listener) !void {
         const instance_ptr = &instance.?;
         const _listener = try listener.cloneOwned(instance_ptr.allocator);
+        errdefer instance_ptr.allocator.destroy(_listener);
         try instance_ptr.listeners.append(instance_ptr.allocator, _listener);
     }
 
@@ -182,12 +189,15 @@ test "event handle without context"{
     const event2: Event = .window_close();
     const event3: Event = .window_resize(32, 21);
     const event4: Event = .app_quit();
-    const event5: Event = .key_pressed(Keycode.space, false);
+    const event5: Event = .key_pressed(Keycode.space);
     const event6: Event = .key_released(Keycode.f11);
     const event7: Event = .mouse_moved(21.1, 23.1);
     const event8: Event = .mousebutton_released(MouseButton.button_1);
     const event9: Event = .mousebutton_pressed(MouseButton.button_2);
     const event10: Event = .mouse_scrolled(2.1, 2.1);
+    const event11: Event = .key_hold(.f10);
+    const event12: Event = .window_focused();
+    const event13: Event = .window_lostfocus();
     EventBus.publishEvent(event1);
     EventBus.publishEvent(event2);
     EventBus.publishEvent(event3);
@@ -198,6 +208,9 @@ test "event handle without context"{
     EventBus.publishEvent(event8);
     EventBus.publishEvent(event9);
     EventBus.publishEvent(event10);
+    EventBus.publishEvent(event11);
+    EventBus.publishEvent(event12);
+    EventBus.publishEvent(event13);
 }
 
 test "event handle with context" {
@@ -230,12 +243,15 @@ test "event handle with context" {
     const event2: Event = .window_close();
     const event3: Event = .window_resize(32, 21);
     const event4: Event = .app_quit();
-    const event5: Event = .key_pressed(Keycode.space, false);
+    const event5: Event = .key_pressed(Keycode.space);
     const event6: Event = .key_released(Keycode.f11);
     const event7: Event = .mouse_moved(21.1, 23.1);
     const event8: Event = .mousebutton_released(MouseButton.button_1);
     const event9: Event = .mousebutton_pressed(MouseButton.button_2);
     const event10: Event = .mouse_scrolled(2.1, 2.1);
+    const event11: Event = .key_hold(.f10);
+    const event12: Event = .window_focused();
+    const event13: Event = .window_lostfocus();
     EventBus.publishEvent(event1);
     EventBus.publishEvent(event2);
     EventBus.publishEvent(event3);
@@ -246,7 +262,10 @@ test "event handle with context" {
     EventBus.publishEvent(event8);
     EventBus.publishEvent(event9);
     EventBus.publishEvent(event10);
+    EventBus.publishEvent(event11);
+    EventBus.publishEvent(event12);
+    EventBus.publishEvent(event13);
 
-    try std.testing.expectEqual(10, counter.counter);
+    try std.testing.expectEqual(13, counter.counter);
 
 }

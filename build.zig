@@ -1,22 +1,22 @@
 const std = @import("std");
-const Scanner = @import("wayland").Scanner;
 const Translator = @import("translate_c").Translator;
+const Backend = @import("zegine/renderer/types.zig").Backend;
 
-pub fn build(b: *std.Build) void {
+pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const scanner = Scanner.create(b, .{});
     const translate_c = b.dependency("translate_c", .{});
+
+    const c_h = b.addWriteFile("c.h", "#include<GLFW/glfw3.h>");
     const t: Translator = .init(translate_c, .{
-        .c_source_file = b.path("zegine/c.h"),
+        .c_source_file = c_h.getDirectory().path(b, "c.h"),
         .target = target,
         .optimize = optimize,
     });
 
-    const wayland = b.createModule(.{
-        .root_source_file = scanner.result,
-    });
-    scanner.addSystemProtocol("stable/xdg-shell/xdg-shell.xml");
+    const backend = b.option(Backend, "backend", "Renderer Backend") orelse .opengl;
+    const renderer_options = b.addOptions();
+    renderer_options.addOption(Backend, "backend", backend);
 
     const zegine = b.createModule(.{
         .root_source_file = b.path("zegine/zegine.zig"),
@@ -24,15 +24,21 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
     });
-    zegine.addImport("wayland", wayland);
+    zegine.addOptions("renderer_options", renderer_options);
     zegine.addImport("c", t.mod);
-    zegine.linkSystemLibrary("wayland-client", .{});
-    zegine.linkSystemLibrary("glfw", .{});
 
-    scanner.generate("wl_compositor", 5);
-    scanner.generate("wl_shm", 1);
-    scanner.generate("wl_seat", 4);
-    scanner.generate("xdg_wm_base", 1);
+    switch (backend) {
+        .opengl => {
+            zegine.linkSystemLibrary("glfw", .{});
+            zegine.linkSystemLibrary("GL", .{});
+        },
+        .vulkan => {
+            zegine.linkSystemLibrary("vulkan", .{});
+        },
+        .directX => {
+            return error.UnsupportedBackend;
+        },
+    }
 
     const sandbox = b.addExecutable(.{
         .name = "sandbox",
@@ -53,3 +59,4 @@ pub fn build(b: *std.Build) void {
     run_sandbox.addPassthruArgs();
     run_step.dependOn(&run_sandbox.step);
 }
+

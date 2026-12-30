@@ -57,6 +57,8 @@ pub const Window = struct {
     }
     pub fn update(self: Window, delta_time: f32) void {
         _ = delta_time;
+        c.glClearColor(1.0, 0, 0, 1.0);
+        c.glClear(c.GL_COLOR_BUFFER_BIT);
         c.glfwPollEvents();
         c.glfwSwapBuffers(self.inner_window);
     }
@@ -70,11 +72,11 @@ fn keyCallback(window: ?*c.GLFWwindow, key: c_int, scancode: c_int, action: c_in
     const _key: Keycode = @enumFromInt(key);
 
     if (action == c.GLFW_PRESS) {
-        const event: EventSystem.Event = .key_pressed(_key, false);
-        EventSystem.EventBus.publishEvent(event);
+        EventSystem.EventBus.publishEvent(.key_pressed(_key));
+    } else if (action == c.GLFW_RELEASE) {
+        EventSystem.EventBus.publishEvent(.key_released(_key));
     } else {
-        const event: EventSystem.Event = .key_released(_key);
-        EventSystem.EventBus.publishEvent(event);
+        EventSystem.EventBus.publishEvent(.key_hold(_key));
     }
 }
 
