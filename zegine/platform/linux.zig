@@ -29,10 +29,17 @@ pub const Window = struct {
     }
 
     pub fn create(allocator: std.mem.Allocator, options: Options) WindowError!*Window {
+        c.glfwWindowHint(c.GLFW_OPENGL_PROFILE, c.GLFW_OPENGL_CORE_PROFILE);
+        c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MAJOR, 3);
+        c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MINOR, 3);
         const glfw_window = c.glfwCreateWindow(@intCast(options.width), @intCast(options.height),
             options.title, null, null) orelse return WindowError.WindowCreateFailed;
         errdefer c.glfwDestroyWindow(glfw_window);
         c.glfwMakeContextCurrent(glfw_window);
+        if ( c.gladLoadGLLoader(@ptrCast(&c.glfwGetProcAddress)) == 0 ) {
+            return WindowError.WindowCreateFailed;
+        }
+        log.info("Loaded GL version: {}.{}", .{ c.GLVersion.major, c.GLVersion.minor });
         const self: *Window = allocator.create(Window) catch return WindowError.WindowCreateFailed;
         self.options = options;
         self.inner_window = glfw_window;
@@ -55,11 +62,13 @@ pub const Window = struct {
     pub fn shouldClose(self: Window) bool {
         return c.glfwWindowShouldClose(self.inner_window) == 1;
     }
-    pub fn update(self: Window, delta_time: f32) void {
-        _ = delta_time;
-        c.glClearColor(1.0, 0, 0, 1.0);
-        c.glClear(c.GL_COLOR_BUFFER_BIT);
+
+    pub fn pollEvent(self: Window) void {
+        _ = self;
         c.glfwPollEvents();
+    }
+
+    pub fn swapBuffer(self: Window) void {
         c.glfwSwapBuffers(self.inner_window);
     }
 };

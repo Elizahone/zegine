@@ -4,6 +4,8 @@ const std = @import("std");
 const options = @import("renderer_options");
 const Backend = @import("types.zig");
 
-pub fn render() void {
-    if (options.backend == .opengl) std.debug.print("opengl", .{});
-}
+pub const Renderer = blk: switch(options.backend) {
+    .opengl => break :blk @import("opengl/opengl.zig"),
+    .vulkan => unreachable,
+    .directX => unreachable,
+};

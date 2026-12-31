@@ -7,16 +7,13 @@ pub fn build(b: *std.Build) !void {
     const optimize = b.standardOptimizeOption(.{});
     const translate_c = b.dependency("translate_c", .{});
 
-    const c_h = b.addWriteFile("c.h", "#include<GLFW/glfw3.h>");
-    const t: Translator = .init(translate_c, .{
-        .c_source_file = c_h.getDirectory().path(b, "c.h"),
-        .target = target,
-        .optimize = optimize,
-    });
-
     const backend = b.option(Backend, "backend", "Renderer Backend") orelse .opengl;
     const renderer_options = b.addOptions();
     renderer_options.addOption(Backend, "backend", backend);
+
+    var c_header_content: std.ArrayList(u8) = .empty;
+
+
 
     const zegine = b.createModule(.{
         .root_source_file = b.path("zegine/zegine.zig"),
@@ -25,10 +22,20 @@ pub fn build(b: *std.Build) !void {
         .link_libc = true,
     });
     zegine.addOptions("renderer_options", renderer_options);
+    const c_header = b.addWriteFile("c.h", c_header_content.items);
+    const t: Translator = .init(translate_c, .{
+        .c_source_file = c_header.getDirectory().path(b, "c.h"),
+        .target = target,
+        .optimize = optimize,
+    });
     zegine.addImport("c", t.mod);
 
     switch (backend) {
         .opengl => {
+            try c_header_content.appendSlice(b.allocator, "#include<glad/glad.h>\n#include<GLFW/glfw3.h>\n");
+            zegine.addCSourceFile(.{ .file = b.path("thirdparty/glad/src/glad.c") });
+            t.addIncludePath(b.path("thirdparty/glad/include"));
+            zegine.addIncludePath(b.path("thirdparty/glad/include"));
             zegine.linkSystemLibrary("glfw", .{});
             zegine.linkSystemLibrary("GL", .{});
         },
@@ -39,6 +46,9 @@ pub fn build(b: *std.Build) !void {
             return error.UnsupportedBackend;
         },
     }
+
+    _ = c_header.add("c.h", c_header_content.items);
+
 
     const sandbox = b.addExecutable(.{
         .name = "sandbox",

@@ -3,7 +3,7 @@ const Window = @import("window.zig").Window;
 const EventSystem = @import("event.zig");
 const log = std.log.scoped(.app);
 const Clock = @import("clock.zig");
-const Renderer = @import("../renderer/renderer.zig");
+const Renderer = @import("../renderer/renderer.zig").Renderer;
 
 /// Application owns the platform-independent window.
 const Application = @This();
@@ -63,8 +63,11 @@ pub fn run(self: *Application) !void {
 
 
             // render tick
-            self.window.update(delta_time);
+            self.window.pollEvent();
+            Renderer.beginFrame();
+            Renderer.endFrame();
 
+            self.window.swapBuffer();
             last_time = current_time;
         }
     }
