@@ -6,17 +6,27 @@ const WindowError = @import("../core/window.zig").Error;
 const Keycode = @import("../core/input.zig").Keycode;
 const MouseButton = @import("../core/input.zig").MouseButton;
 const log = std.log.scoped(.window);
+const renderer_options = @import("renderer_options");
+
+
+
 
 /// Linux window abstraction, it uses glfw as backend now.
 pub const Window = struct {
     options: Options,
-    inner_window: ?*c.GLFWwindow = null,
+    inner_window: *c.GLFWwindow,
 
+    pub const NativeHandle = blk: switch (renderer_options.backend) {
+        .opengl => break :blk struct { handle: *c.GLFWwindow },
+        .vulkan => unreachable,
+        .directX => unreachable,
+    };
     pub const Options = struct {
         width: u32,
         height: u32,
         title: [:0]const u8,
-        pub const default = Options{ .width = 800, .height = 600, .title = "Zegine Engine" };
+        VSync: bool,
+        pub const default = Options{ .width = 800, .height = 600, .title = "Zegine Engine", .VSync = false };
     };
     pub fn init() WindowError!void {
         if ( c.glfwInit() != c.GLFW_TRUE) {
@@ -24,6 +34,8 @@ pub const Window = struct {
             return WindowError.WindowInitFailed;
         }
     }
+
+    /// harmless if WindowSystem isn't initialized
     pub fn deinit() void {
         c.glfwTerminate();
     }
@@ -35,11 +47,13 @@ pub const Window = struct {
         const glfw_window = c.glfwCreateWindow(@intCast(options.width), @intCast(options.height),
             options.title, null, null) orelse return WindowError.WindowCreateFailed;
         errdefer c.glfwDestroyWindow(glfw_window);
-        c.glfwMakeContextCurrent(glfw_window);
-        if ( c.gladLoadGLLoader(@ptrCast(&c.glfwGetProcAddress)) == 0 ) {
-            return WindowError.WindowCreateFailed;
+
+        if (options.VSync) {
+            c.glfwSwapInterval(1);
+        } else {
+            c.glfwSwapInterval(0);
         }
-        log.info("Loaded GL version: {}.{}", .{ c.GLVersion.major, c.GLVersion.minor });
+
         const self: *Window = allocator.create(Window) catch return WindowError.WindowCreateFailed;
         self.options = options;
         self.inner_window = glfw_window;
@@ -68,9 +82,10 @@ pub const Window = struct {
         c.glfwPollEvents();
     }
 
-    pub fn swapBuffer(self: Window) void {
-        c.glfwSwapBuffers(self.inner_window);
+    pub fn getNativeHandle(self: Window) NativeHandle {
+        return .{ .handle = self.inner_window };
     }
+
 };
 
 
@@ -81,31 +96,45 @@ fn keyCallback(window: ?*c.GLFWwindow, key: c_int, scancode: c_int, action: c_in
     const _key: Keycode = @enumFromInt(key);
 
     if (action == c.GLFW_PRESS) {
-        EventSystem.EventBus.publishEvent(.key_pressed(_key));
+        EventSystem.EventBus.publishEvent(.key_pressed(_key)) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     } else if (action == c.GLFW_RELEASE) {
-        EventSystem.EventBus.publishEvent(.key_released(_key));
+        EventSystem.EventBus.publishEvent(.key_released(_key)) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     } else {
-        EventSystem.EventBus.publishEvent(.key_hold(_key));
+        EventSystem.EventBus.publishEvent(.key_hold(_key)) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     }
 }
 
 fn windowSizeCallback(window: ?*c.GLFWwindow, width: c_int, height: c_int) callconv(.c) void {
     _ = window;
-    EventSystem.EventBus.publishEvent(.window_resize(@intCast(width), @intCast(height)));
+    EventSystem.EventBus.publishEvent(.window_resize(@intCast(width), @intCast(height))) catch |err| {
+        log.err("error name: {t} occured!", .{ err });
+    };
 }
 
 fn windowCloseCallback(window: ?*c.GLFWwindow) callconv(.c) void {
     _ = window;
-    EventSystem.EventBus.publishEvent(.window_close());
+    EventSystem.EventBus.publishEvent(.window_close()) catch |err| {
+        log.err("error name: {t} occured!", .{ err });
+    };
 }
 
 fn windowFocusCallback(window: ?*c.GLFWwindow, focused: c_int) callconv(.c) void {
     _ = window;
     // TODO: add a `windowID` to deal with the case with more than one window.
     if (focused == c.GLFW_TRUE) {
-        EventSystem.EventBus.publishEvent(.window_focused());
+        EventSystem.EventBus.publishEvent(.window_focused()) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     } else {
-        EventSystem.EventBus.publishEvent(.window_lostfocus());
+        EventSystem.EventBus.publishEvent(.window_lostfocus()) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     }
 }
 
@@ -114,18 +143,26 @@ fn mousebuttonCallback(window: ?*c.GLFWwindow, button: c_int, action: c_int, mod
     _ = mods;
     const _button: MouseButton = @enumFromInt(button);
     if (action == c.GLFW_PRESS) {
-        EventSystem.EventBus.publishEvent(.mousebutton_pressed(_button));
+        EventSystem.EventBus.publishEvent(.mousebutton_pressed(_button)) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     } else {
-        EventSystem.EventBus.publishEvent(.mousebutton_released(_button));
+        EventSystem.EventBus.publishEvent(.mousebutton_released(_button)) catch |err| {
+            log.err("error name: {t} occured!", .{ err });
+        };
     }
 }
 
 fn cursorposCallback(window: ?*c.GLFWwindow, xpos: f64, ypos: f64) callconv(.c) void {
     _ = window;
-    EventSystem.EventBus.publishEvent(.mouse_moved(@floatCast(xpos), @floatCast(ypos)));
+    EventSystem.EventBus.publishEvent(.mouse_moved(@floatCast(xpos), @floatCast(ypos))) catch |err| {
+        log.err("error name: {t} occured!", .{ err });
+    };
 }
 
 fn scrollCallback(window: ?*c.GLFWwindow, xoffset: f64, yoffset: f64) callconv(.c) void {
     _ = window;
-    EventSystem.EventBus.publishEvent(.mouse_scrolled(@floatCast(xoffset), @floatCast(yoffset)));
+    EventSystem.EventBus.publishEvent(.mouse_scrolled(@floatCast(xoffset), @floatCast(yoffset))) catch |err| {
+        log.err("error name: {t} occured!", .{ err });
+    };
 }

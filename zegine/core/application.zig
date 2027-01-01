@@ -10,6 +10,7 @@ const Application = @This();
 
 
 window: *Window,
+renderer: Renderer,
 clock: Clock,
 is_running: bool,
 is_suspended: bool,
@@ -19,23 +20,29 @@ io: std.Io,
 pub fn init(allocator: std.mem.Allocator, io: std.Io) !Application {
     EventSystem.EventBus.init(allocator);
     errdefer EventSystem.EventBus.deinit();
+
     try Window.init();
     errdefer Window.deinit();
-    Renderer.render();
+    const window = try Window.create(allocator, .default);
+
+    const renderer = Renderer.init(window);
+
     return .{
         .allocator = allocator,
-        .window = try Window.create(allocator, .default),
+        .window = window,
         .clock = .init(io),
         .is_running = true,
         .is_suspended = false,
         .io = io,
+        .renderer = renderer,
     };
 }
 
 pub fn deinit(self: *Application) void {
+    self.renderer.deinit();
     self.window.destroy(self.allocator);
-    Window.deinit();
     self.clock.deinit(self.io);
+    Window.deinit();
     EventSystem.EventBus.deinit();
 }
 
@@ -64,10 +71,9 @@ pub fn run(self: *Application) !void {
 
             // render tick
             self.window.pollEvent();
-            Renderer.beginFrame();
-            Renderer.endFrame();
+            self.renderer.beginFrame();
+            self.renderer.endFrame();
 
-            self.window.swapBuffer();
             last_time = current_time;
         }
     }

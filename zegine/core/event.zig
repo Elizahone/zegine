@@ -126,11 +126,12 @@ pub const Listener = struct {
 };
 
 
-var instance: ?EventBus = null;
 // TODO: now it is a immediate mode, make it a queued mode in the future.
 pub const EventBus = struct {
     listeners: std.ArrayList(*Listener),
     allocator: std.mem.Allocator,
+
+    var instance: ?EventBus = null;
 
     pub fn tick(delta_time: f32) void {
         _ = delta_time;
@@ -138,32 +139,34 @@ pub const EventBus = struct {
     }
 
     pub fn init(allocator: std.mem.Allocator) void {
+        if (instance != null) return;
         instance = .{
             .listeners = .empty,
             .allocator = allocator,
         };
     }
 
+    /// harmless if EventBus isn't initialized
     pub fn deinit() void {
-        const instance_ptr = &instance.?;
-        for (instance_ptr.listeners.items) |listener| {
-            instance_ptr.allocator.destroy(listener);
+        const self = if (instance) |*instance_| instance_ else return;
+        for (self.listeners.items) |listener| {
+            self.allocator.destroy(listener);
         }
-        instance_ptr.listeners.deinit(instance_ptr.allocator);
+        self.listeners.deinit(self.allocator);
     }
 
     // for listeners
     pub fn addListener(listener: Listener) !void {
-        const instance_ptr = &instance.?;
-        const _listener = try listener.cloneOwned(instance_ptr.allocator);
-        errdefer instance_ptr.allocator.destroy(_listener);
-        try instance_ptr.listeners.append(instance_ptr.allocator, _listener);
+        const self = if (instance) |*instance_| instance_ else return error.EventBusUninitialized;
+        const _listener = try listener.cloneOwned(self.allocator);
+        errdefer self.allocator.destroy(_listener);
+        try self.listeners.append(self.allocator, _listener);
     }
 
     // for senders
-    pub fn publishEvent(event: Event) void {
-        const instance_ptr = &instance.?;
-        for (instance_ptr.listeners.items) |listener| {
+    pub fn publishEvent(event: Event) !void {
+        const self = if (instance) |*instance_| instance_ else return error.EventBusUninitialized;
+        for (self.listeners.items) |listener| {
             _ = listener.onEvent(event, listener.context);
         }
     }
